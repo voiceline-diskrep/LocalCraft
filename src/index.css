@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #101113;
+    color: #f3f4f6;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #101113;
+}
+::-webkit-scrollbar-thumb {
+  background: #27292e;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #363940;
+}
+
+/* Reference-inspired active sidebar row (subtle neutral tone shift + hairline) */
+.nav-item-active {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+/* Subtle top-edge hairline highlight on reference cards */
+.surface-card {
+  background-color: #16171a;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Authentic Minecraft GUI bevels (kept specifically for the in-game Inventory/Ender Chest widget) */
+.mc-gui-panel {
+  background-color: #c6c6c6;
+  border-top: 3px solid #ffffff;
+  border-left: 3px solid #ffffff;
+  border-right: 3px solid #555555;
+  border-bottom: 3px solid #555555;
+  box-shadow: 0 0 0 2px #000000;
+}
+
+.mc-slot {
+  background-color: #8b8b8b;
+  border-top: 2px solid #373737;
+  border-left: 2px solid #373737;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+}
+
+.mc-slot:hover {
+  background-color: #a4a4a4;
+}
+
+.mc-tooltip {
+  background-color: rgba(16, 0, 16, 0.94);
+  border: 2px solid #5000ff;
+  box-shadow: 0 0 0 2px #100010, 0 8px 24px rgba(0, 0, 0, 0.75);
+}
