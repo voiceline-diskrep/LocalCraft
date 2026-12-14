@@ -19,12 +19,15 @@ import {
   Flame,
   Sparkles,
   Power,
+  ExternalLink,
+  Radio,
 } from 'lucide-react';
 import type {
   AutoPauseMode,
   ChunkPreloadStatus,
   DimensionLocksConfig,
   NetworkSettings,
+  PlayitStatus,
   ServerProfile,
   ServerTelemetry,
 } from '../types/server';
@@ -115,6 +118,49 @@ export const Dashboard: React.FC<Props> = ({
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [pauseSecondsInput, setPauseSecondsInput] = useState(server.autoPauseSeconds ?? 60);
+  const [playit, setPlayit] = useState<PlayitStatus | null>(null);
+  const [inlineAddr, setInlineAddr] = useState(network.playitAddress || '');
+  const [savingAddr, setSavingAddr] = useState(false);
+
+  useEffect(() => {
+    setInlineAddr(network.playitAddress || '');
+  }, [network.playitAddress]);
+
+  useEffect(() => {
+    const poll = () => {
+      void window.localcraft
+        .getPlayitStatus()
+        .then(setPlayit)
+        .catch(() => {});
+    };
+    poll();
+    const timer = setInterval(poll, 3000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleSaveInlinePlayit = async () => {
+    if (!inlineAddr.trim()) return;
+    setSavingAddr(true);
+    try {
+      await window.localcraft.updateNetwork({
+        connectionMode: 'playit',
+        playitAddress: inlineAddr.trim(),
+        autoStartPlayit: true,
+      });
+      await onRefreshConfig();
+    } finally {
+      setSavingAddr(false);
+    }
+  };
+
+  const handleSwitchToPlayit = async () => {
+    await window.localcraft.updateNetwork({
+      connectionMode: 'playit',
+      autoStartPlayit: true,
+    });
+    void window.localcraft.startPlayit().catch(() => {});
+    await onRefreshConfig();
+  };
 
   useEffect(() => {
     setPauseSecondsInput(server.autoPauseSeconds ?? 60);
@@ -509,8 +555,26 @@ export const Dashboard: React.FC<Props> = ({
         <div className="surface-card rounded-2xl p-5 lg:col-span-5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-medium text-white">Quick connect</h2>
-              <p className="mt-0.5 text-xs text-zinc-500">Share address with trusted friends</p>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-medium text-white">Quick connect</h2>
+                {network.connectionMode === 'playit' && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium ${
+                      playit?.state === 'connected'
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : 'bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    <Radio size={10} />
+                    {playit?.state === 'connected' ? 'playit.gg live' : 'playit.gg offline'}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {network.connectionMode === 'playit'
+                  ? 'Share with friends — no port forwarding needed'
+                  : 'DuckDNS requires router port forwarding (or switch to playit.gg)'}
+              </p>
             </div>
             <button
               onClick={() => void window.localcraft.openServerFolder(server.id)}
@@ -522,32 +586,66 @@ export const Dashboard: React.FC<Props> = ({
           </div>
 
           <div className="mt-4">
-            <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-400">
-              <span>Server address</span>
-              {network.connectionMode === 'duckdns' && !cleanDomain && onNavigate && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('network')}
-                  className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300"
-                >
-                  Set up DuckDNS →
-                </button>
-              )}
-            </div>
-            <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#101113] px-3.5 py-2.5">
-              <span className="truncate font-mono text-xs tabular-nums text-white">{friendAddress}</span>
-              <button
-                onClick={() => {
-                  void navigator.clipboard.writeText(friendAddress);
-                  setCopiedIp(true);
-                  setTimeout(() => setCopiedIp(false), 2000);
-                }}
-                className="ml-2 flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
-              >
-                {copiedIp ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-                <span>{copiedIp ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
+            {network.connectionMode === 'playit' && !network.playitAddress.trim() ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-zinc-400">
+                  <span>Paste your playit.gg address once</span>
+                  <button
+                    type="button"
+                    onClick={() => void window.localcraft.openExternalUrl('https://playit.gg/account/tunnels')}
+                    className="inline-flex items-center gap-1 text-[#f2c94c] hover:underline"
+                  >
+                    Open playit.gg <ExternalLink size={11} />
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={inlineAddr}
+                    onChange={(e) => setInlineAddr(e.target.value)}
+                    placeholder="example.gl.joinmc.link"
+                    className="flex-1 rounded-xl border border-white/[0.08] bg-[#101113] px-3 py-2 font-mono text-xs text-white focus:border-white/25 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveInlinePlayit()}
+                    disabled={savingAddr || !inlineAddr.trim()}
+                    className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-400">
+                  <span>Friend address</span>
+                  {network.connectionMode !== 'playit' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSwitchToPlayit()}
+                      className="text-[11px] font-medium text-[#f2c94c] hover:underline"
+                    >
+                      Use playit.gg (just works) →
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#101113] px-3.5 py-2.5">
+                  <span className="truncate font-mono text-xs tabular-nums text-white">{friendAddress}</span>
+                  <button
+                    onClick={() => {
+                      void navigator.clipboard.writeText(friendAddress);
+                      setCopiedIp(true);
+                      setTimeout(() => setCopiedIp(false), 2000);
+                    }}
+                    className="ml-2 flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
+                  >
+                    {copiedIp ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                    <span>{copiedIp ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="mt-4 space-y-2.5">

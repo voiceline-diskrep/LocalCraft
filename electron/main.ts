@@ -17,6 +17,7 @@ import { AddonService } from './services/AddonService';
 import { NetworkService } from './services/NetworkService';
 import { SchedulerService } from './services/SchedulerService';
 import { PlayitService } from './services/PlayitService';
+import { PortBridgeService } from './services/PortBridgeService';
 import { ChunkPreloadService } from './services/ChunkPreloadService';
 import { DimensionLockService } from './services/DimensionLockService';
 import type {
@@ -45,6 +46,7 @@ const backupService = new BackupService(configStore.backupsDir, processManager);
 const addonService = new AddonService();
 const networkService = new NetworkService(configStore);
 const playitService = new PlayitService(configStore.runtimesDir);
+const portBridgeService = new PortBridgeService();
 const schedulerService = new SchedulerService(configStore, backupService, processManager, networkService);
 const chunkPreloadService = new ChunkPreloadService(processManager, mapService, addonService);
 const dimensionLockService = new DimensionLockService(configStore, processManager);
@@ -233,8 +235,15 @@ function registerIpc(): void {
       }
     }
     await processManager.startServer(srv);
+
+    // If this server isn't on 25565 and 25565 is free, auto-bridge 25565 -> srv.port
+    // so default playit.gg Minecraft tunnels (127.0.0.1:25565) connect seamlessly.
+    if (srv.port !== 25565) {
+      void portBridgeService.startBridge(srv.id, 25565, srv.port);
+    }
   });
   ipcMain.handle('server:stop', async (_, id: string) => {
+    portBridgeService.stopForServer(id);
     await chunkPreloadService.cancel(id).catch(() => {});
     await processManager.stopServer(id);
   });
@@ -384,7 +393,13 @@ function registerIpc(): void {
   ipcMain.handle('network:upnpForward', (_, port: number) => networkService.upnpForwardPort(port));
   ipcMain.handle('network:checkPort', (_, port: number) => networkService.checkPort(port));
 
-  ipcMain.handle('playit:status', () => playitService.getStatus());
+  ipcMain.handle('playit:status', async () => {
+    const st = await playitService.getStatus();
+    if (st.detectedAddress && !configStore.getConfig().network.playitAddress) {
+      configStore.updateNetwork({ playitAddress: st.detectedAddress });
+    }
+    return st;
+  });
   ipcMain.handle('playit:start', () => playitService.start(sendProgress));
   ipcMain.handle('playit:stop', () => playitService.stop());
   ipcMain.handle('playit:download', () => playitService.downloadAgent(sendProgress));
@@ -438,6 +453,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', async (e) => {
   if (isQuitting) return;
+  portBridgeService.stop();
   const hasActiveServers =
     processManager.getAllInstances().length > 0 ||
     configStore.getServers().some((s) => processManager.getStatus(s.id) === 'paused');

@@ -1,6 +1,6 @@
 {
   "name": "localcraft",
-  "version": "1.0.8",
+  "version": "1.0.10",
   "description": "LocalCraft — Multi-Server Local Minecraft Hoster with Live Map, Minecraft Inventory UI & DuckDNS",
   "main": "dist-electron/main.js",
   "scripts": {

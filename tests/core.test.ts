@@ -8,6 +8,7 @@ import { isSupportedMcVersion } from '../electron/services/EngineDownloader';
 import { PropertiesService } from '../electron/services/PropertiesService';
 import { ConfigStore } from '../electron/services/ConfigStore';
 import { AddonService } from '../electron/services/AddonService';
+import { PortBridgeService } from '../electron/services/PortBridgeService';
 import {
   parseSnbt,
   parseItemArray,
@@ -160,6 +161,34 @@ describe('AddonService', () => {
     expect(list).toHaveLength(1);
     expect(list[0].type).toBe('mod');
     expect(list[0].name).toBe('fabric-api');
+  });
+});
+
+describe('PortBridgeService', () => {
+  it('forwards TCP traffic from source port to target port', async () => {
+    const echoServer = net.createServer((sock) => sock.on('data', (d) => sock.write(d)));
+    await new Promise<void>((resolve) => echoServer.listen(0, '127.0.0.1', resolve));
+    const targetPort = (echoServer.address() as net.AddressInfo).port;
+
+    const bridge = new PortBridgeService();
+    const bridgePort = targetPort + 1000 < 65000 ? targetPort + 1000 : targetPort - 1000;
+    const started = await bridge.startBridge('srv-test', bridgePort, targetPort);
+    expect(started).toBe(true);
+
+    const echoed = await new Promise<string>((resolve, reject) => {
+      const client = net.createConnection({ host: '127.0.0.1', port: bridgePort }, () => {
+        client.write('hello-mc');
+      });
+      client.on('data', (d) => {
+        client.destroy();
+        resolve(d.toString('utf-8'));
+      });
+      client.on('error', reject);
+    });
+
+    expect(echoed).toBe('hello-mc');
+    bridge.stop();
+    echoServer.close();
   });
 });
 

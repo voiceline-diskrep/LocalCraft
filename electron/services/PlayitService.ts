@@ -45,6 +45,9 @@ export class PlayitService {
     try {
       const { stdout, stderr } = await execFileAsync(exe, ['status'], { timeout: 4000 });
       const raw = `${stdout}\n${stderr}`.trim();
+      if (/not installed/i.test(raw) || /reinstall playit/i.test(raw)) {
+        return { hasDaemon: false, daemonRunning: false, secretConfigured: false, raw };
+      }
       const daemonRunning = /Phase:\s*running/i.test(raw);
       const secretConfigured = /Secret configured:\s*true/i.test(raw);
       return { hasDaemon: true, daemonRunning, secretConfigured, raw };
